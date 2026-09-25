@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .download import download_file, extract_zip, safe_filename, validate_zip
 from .rededor import PacsError, archive_status_url, get_studies, parse_viewer_url, wait_for_archive
-from .dicom import MODALITIES, print_inspection, write_inventory
+from .dicom import MODALITIES, print_inspection, write_inventory, export_images
 
 
 def _study_label(study: dict) -> str:
@@ -59,6 +59,28 @@ def main(argv=None) -> int:
                 write_inventory(a.path, a.csv.expanduser())
                 print(f"Inventory: {a.csv.expanduser().resolve()}")
             return 0
+        except (RuntimeError, FileNotFoundError) as exc:
+            print(f"Error: {exc}", file=sys.stderr); return 1
+    if argv and argv[0] == "export":
+        ep = argparse.ArgumentParser(prog="pacs-download export", description="Export DICOM pixel data to ordinary images.")
+        ep.add_argument("path", type=Path)
+        ep.add_argument("-o", "--output", type=Path, help="Output directory (default: <input>_export).")
+        ep.add_argument("--format", choices=["jpg", "png"], default="jpg")
+        ep.add_argument("--quality", type=int, default=95, help="JPEG quality, 1-100 (default: 95).")
+        a = ep.parse_args(argv[1:])
+        if not 1 <= a.quality <= 100:
+            ep.error("--quality must be between 1 and 100")
+        try:
+            result = export_images(a.path, a.output, a.format, a.quality)
+            print(f"Exported images: {result['images']}")
+            print(f"Skipped/unexportable DICOMs: {len(result['skipped'])}")
+            print(f"Output: {result['output'].resolve()}")
+            print(f"Manifest: {result['manifest'].resolve()}")
+            if result['skipped']:
+                print("\nSkipped:")
+                for f, reason in result['skipped'][:20]: print(f"  {f}: {reason}")
+                if len(result['skipped']) > 20: print(f"  ... and {len(result['skipped']) - 20} more")
+            return 0 if result['images'] else 2
         except (RuntimeError, FileNotFoundError) as exc:
             print(f"Error: {exc}", file=sys.stderr); return 1
     if argv and argv[0] == "modalities":

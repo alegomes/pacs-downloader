@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pacs-download"
-version = "0.2.0"
+version = "0.3.0"
 description = "Download a Rede D'Or PACS study archive from an authorized viewer URL"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [{name = "Alexandre Gomes"}]
-dependencies = ["pydicom>=3.0,<4"]
+dependencies = ["pydicom>=3.0,<4", "Pillow>=10,<13", "numpy>=1.26,<3"]
 
 [project.scripts]
 pacs-download = "pacs_download.cli:main"

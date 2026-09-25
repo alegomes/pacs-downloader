@@ -123,3 +123,100 @@ def write_inventory(path: Path, output: Path) -> None:
     with output.open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()) if rows else ["file","modality","series_description","series_number","instance_number","sop_class","series_instance_uid"])
         w.writeheader(); w.writerows(rows)
+
+
+def export_images(path: Path, output: Path | None = None, image_format: str = "jpg", quality: int = 95) -> dict:
+    """Export renderable DICOM pixel data to ordinary image files plus manifest.csv."""
+    _require_pydicom()
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise RuntimeError("DICOM export requires Pillow. Reinstall pacs-download with current dependencies.") from exc
+
+    path = path.expanduser()
+    if not path.exists():
+        raise FileNotFoundError(path)
+    output = (output or (path.parent / f"{path.name}_export")).expanduser()
+    images_dir = output / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+
+    candidates = []
+    skipped = []
+    for f in _files(path):
+        try:
+            ds = pydicom.dcmread(str(f), force=False)
+        except Exception as exc:
+            skipped.append((f, f"unreadable DICOM: {exc}"))
+            continue
+        if "PixelData" not in ds:
+            skipped.append((f, "no PixelData"))
+            continue
+        candidates.append((f, ds))
+
+    def sort_key(item):
+        f, ds = item
+        try:
+            inst = int(getattr(ds, "InstanceNumber", 10**9))
+        except (TypeError, ValueError):
+            inst = 10**9
+        return (str(getattr(ds, "SeriesInstanceUID", "")), inst, f.name)
+
+    rows = []
+    exported = 0
+    ext = "jpg" if image_format.lower() in {"jpg", "jpeg"} else "png"
+    for f, ds in sorted(candidates, key=sort_key):
+        try:
+            arr = ds.pixel_array
+            frames = arr if int(getattr(ds, "NumberOfFrames", 1) or 1) > 1 else [arr]
+            for frame_no, frame in enumerate(frames, 1):
+                # Secondary Capture / VL images are commonly MONOCHROME or RGB/YBR.
+                if frame.ndim == 2:
+                    import numpy as np
+                    a = frame.astype(np.float32)
+                    lo, hi = float(a.min()), float(a.max())
+                    if hi > lo:
+                        a = (a - lo) * (255.0 / (hi - lo))
+                    else:
+                        a = np.zeros_like(a)
+                    a = a.astype(np.uint8)
+                    if str(getattr(ds, "PhotometricInterpretation", "")).upper() == "MONOCHROME1":
+                        a = 255 - a
+                    image = Image.fromarray(a, mode="L")
+                else:
+                    # pydicom pixel_array converts supported YBR data to RGB.
+                    image = Image.fromarray(frame.astype("uint8"))
+                    if image.mode not in ("RGB", "L"):
+                        image = image.convert("RGB")
+
+                exported += 1
+                suffix = f"_f{frame_no:04d}" if len(frames) > 1 else ""
+                name = f"{exported:04d}{suffix}.{ext}"
+                dest = images_dir / name
+                if ext == "jpg":
+                    image.save(dest, format="JPEG", quality=quality)
+                else:
+                    image.save(dest, format="PNG")
+                sop = str(getattr(ds, "SOPClassUID", "") or "")
+                try:
+                    sop_name = pydicom.uid.UID(sop).name
+                except Exception:
+                    sop_name = sop
+                rows.append({
+                    "exported_file": str(dest.relative_to(output)),
+                    "dicom_file": str(f),
+                    "modality": str(getattr(ds, "Modality", "") or ""),
+                    "sop_class": sop_name,
+                    "series_instance_uid": str(getattr(ds, "SeriesInstanceUID", "") or ""),
+                    "instance_number": str(getattr(ds, "InstanceNumber", "") or ""),
+                    "frame_number": frame_no,
+                    "study_date": str(getattr(ds, "StudyDate", "") or ""),
+                })
+        except Exception as exc:
+            skipped.append((f, f"pixel export failed: {exc}"))
+
+    fields = ["exported_file", "dicom_file", "modality", "sop_class", "series_instance_uid", "instance_number", "frame_number", "study_date"]
+    manifest = output / "manifest.csv"
+    with manifest.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=fields); w.writeheader(); w.writerows(rows)
+
+    return {"output": output, "images": exported, "skipped": skipped, "manifest": manifest}

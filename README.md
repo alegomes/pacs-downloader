@@ -138,3 +138,32 @@ pacs-download modalities
 ```
 
 This table is a practical subset, not the complete DICOM controlled terminology. For authoritative definitions, consult the current DICOM Standard, especially PS3.3/PS3.6.
+
+## Exporting DICOM images
+
+Version 0.3 adds image export. It reads DICOM Pixel Data and creates ordinary JPEG or PNG derivatives while leaving the original `.dcm` files unchanged.
+
+```bash
+pacs-download export ~/Downloads/ENDOSCOPIA_-_Estudo
+```
+
+Default output:
+
+```text
+ENDOSCOPIA_-_Estudo_export/
+├── images/
+│   ├── 0001.jpg
+│   ├── 0002.jpg
+│   └── ...
+└── manifest.csv
+```
+
+PNG and a custom destination are supported:
+
+```bash
+pacs-download export ~/Downloads/ENDOSCOPIA_-_Estudo --format png -o ~/Downloads/endoscopia-export
+```
+
+`manifest.csv` maps each derivative back to its source DICOM and records modality, SOP Class, Series Instance UID, instance/frame number, and study date. Multi-frame DICOM objects are exported frame by frame. Objects without Pixel Data or whose transfer syntax cannot be decoded are reported as skipped rather than modified.
+
+JPEG/PNG exports are convenience derivatives for viewing and sharing; they do **not** replace the original DICOM objects for clinical/diagnostic use because DICOM metadata and potentially diagnostic pixel characteristics are not preserved in the ordinary image file.
