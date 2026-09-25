@@ -88,3 +88,53 @@ No real PACS token is included in the tests.
 ## Troubleshooting
 
 If the server returns 401/403, open the exam portal again and copy a fresh viewer URL. Do not paste real viewer URLs into issue trackers, logs, commits, or screenshots because they contain temporary credentials.
+
+## Inspecting downloaded DICOM content
+
+Version 0.2 adds metadata-only inspection using `pydicom`; pixel data is **not** loaded by `inspect`.
+
+```bash
+pacs-download inspect ~/Downloads/ENDOSCOPIA_-_Estudo
+```
+
+Create a per-instance inventory suitable for a spreadsheet:
+
+```bash
+pacs-download inspect ~/Downloads/ENDOSCOPIA_-_Estudo --csv ~/Downloads/endoscopia.csv
+```
+
+The report groups objects by DICOM `Modality` and `SeriesInstanceUID`, counts instances, and resolves the SOP Class UID to a human-readable storage class when known. Files that cannot be parsed as DICOM are reported separately. This is deliberately more reliable than deciding from the `.dcm` filename extension.
+
+## DICOM modality abbreviations
+
+DICOM's `(0008,0060) Modality` attribute is a code describing the type of equipment/data that originally created the series. It should not be confused with a filename extension or with the SOP Class, which describes the kind of DICOM information object being stored.
+
+| Code | Meaning | Portuguese / note |
+|---|---|---|
+| CT | Computed Tomography | Tomografia computadorizada |
+| MR | Magnetic Resonance | Ressonância magnética |
+| US | Ultrasound | Ultrassonografia |
+| CR | Computed Radiography | Radiografia computadorizada |
+| DX | Digital Radiography | Radiografia digital |
+| MG | Mammography | Mamografia |
+| XA | X-Ray Angiography | Angiografia por raios X |
+| RF | Radio Fluoroscopy | Fluoroscopia |
+| NM | Nuclear Medicine | Medicina nuclear |
+| PT | Positron Emission Tomography | PET |
+| ES | Endoscopy | Endoscopia |
+| XC | External-camera Photography | Fotografia por câmera externa |
+| OP | Ophthalmic Photography | Fotografia oftálmica |
+| ECG | Electrocardiography | Eletrocardiografia |
+| SR | Structured Report | Relatório estruturado DICOM; não é necessariamente uma imagem |
+| PR | Presentation State | Instruções/estado de apresentação; não é uma imagem diagnóstica independente |
+| SEG | Segmentation | Segmentação associada a outras imagens |
+| DOC | Document | Documento encapsulado |
+| OT | Other | Outro |
+
+The command below prints the same built-in quick-reference dictionary:
+
+```bash
+pacs-download modalities
+```
+
+This table is a practical subset, not the complete DICOM controlled terminology. For authoritative definitions, consult the current DICOM Standard, especially PS3.3/PS3.6.

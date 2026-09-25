@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .download import download_file, extract_zip, safe_filename, validate_zip
 from .rededor import PacsError, archive_status_url, get_studies, parse_viewer_url, wait_for_archive
+from .dicom import MODALITIES, print_inspection, write_inventory
 
 
 def _study_label(study: dict) -> str:
@@ -46,6 +47,24 @@ def _bar(done: int, total: int) -> None:
 
 
 def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "inspect":
+        ip = argparse.ArgumentParser(prog="pacs-download inspect", description="Inspect DICOM objects without reading pixel data.")
+        ip.add_argument("path", type=Path)
+        ip.add_argument("--csv", type=Path, help="Write a per-instance CSV inventory.")
+        a = ip.parse_args(argv[1:])
+        try:
+            print_inspection(a.path)
+            if a.csv:
+                write_inventory(a.path, a.csv.expanduser())
+                print(f"Inventory: {a.csv.expanduser().resolve()}")
+            return 0
+        except (RuntimeError, FileNotFoundError) as exc:
+            print(f"Error: {exc}", file=sys.stderr); return 1
+    if argv and argv[0] == "modalities":
+        print("DICOM modality abbreviations (common subset):")
+        for code, name in MODALITIES.items(): print(f"  {code:4} {name}")
+        return 0
     p = argparse.ArgumentParser(description="Download an authorized Rede D'Or PACS study archive.")
     p.add_argument("url", nargs="?", help="Viewer URL. Omit to enter it without terminal echo.")
     p.add_argument("-o", "--output", type=Path, help="Output ZIP path or directory.")
