@@ -125,6 +125,22 @@ def write_inventory(path: Path, output: Path) -> None:
         w.writeheader(); w.writerows(rows)
 
 
+def _series_number(ds) -> int:
+    try:
+        return int(getattr(ds, "SeriesNumber", 10**9))
+    except (TypeError, ValueError):
+        return 10**9
+
+
+def _series_folder_name(ds) -> str:
+    """Readable, filesystem-safe folder name for a series, e.g. '0003_Sag T2 LOMB'."""
+    import re
+    desc = str(getattr(ds, "SeriesDescription", "") or "").strip()
+    desc = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", desc).strip(" ._") or "series"
+    num = _series_number(ds)
+    return f"{num:04d}_{desc}" if num != 10**9 else desc
+
+
 def export_images(path: Path, output: Path | None = None, image_format: str = "jpg", quality: int = 95) -> dict:
     """Export renderable DICOM pixel data to ordinary image files plus manifest.csv."""
     _require_pydicom()
@@ -159,12 +175,23 @@ def export_images(path: Path, output: Path | None = None, image_format: str = "j
             inst = int(getattr(ds, "InstanceNumber", 10**9))
         except (TypeError, ValueError):
             inst = 10**9
-        return (str(getattr(ds, "SeriesInstanceUID", "")), inst, f.name)
+        return (_series_number(ds), str(getattr(ds, "SeriesInstanceUID", "")), inst, f.name)
 
     rows = []
     exported = 0
+    series_dirs: dict[str, Path] = {}
+    series_counts: dict[str, int] = {}
     ext = "jpg" if image_format.lower() in {"jpg", "jpeg"} else "png"
     for f, ds in sorted(candidates, key=sort_key):
+        uid = str(getattr(ds, "SeriesInstanceUID", "") or "")
+        if uid not in series_dirs:
+            base = _series_folder_name(ds)
+            name, n = base, 2
+            while name in {d.name for d in series_dirs.values()}:
+                name, n = f"{base}_{n}", n + 1
+            series_dirs[uid] = images_dir / name
+            series_counts[uid] = 0
+        series_dir = series_dirs[uid]
         try:
             arr = ds.pixel_array
             frames = arr if int(getattr(ds, "NumberOfFrames", 1) or 1) > 1 else [arr]
@@ -189,9 +216,11 @@ def export_images(path: Path, output: Path | None = None, image_format: str = "j
                         image = image.convert("RGB")
 
                 exported += 1
+                series_counts[uid] += 1
                 suffix = f"_f{frame_no:04d}" if len(frames) > 1 else ""
-                name = f"{exported:04d}{suffix}.{ext}"
-                dest = images_dir / name
+                name = f"{series_counts[uid]:04d}{suffix}.{ext}"
+                series_dir.mkdir(parents=True, exist_ok=True)
+                dest = series_dir / name
                 if ext == "jpg":
                     image.save(dest, format="JPEG", quality=quality)
                 else:
@@ -206,7 +235,8 @@ def export_images(path: Path, output: Path | None = None, image_format: str = "j
                     "dicom_file": str(f),
                     "modality": str(getattr(ds, "Modality", "") or ""),
                     "sop_class": sop_name,
-                    "series_instance_uid": str(getattr(ds, "SeriesInstanceUID", "") or ""),
+                    "series_description": str(getattr(ds, "SeriesDescription", "") or ""),
+                    "series_instance_uid": uid,
                     "instance_number": str(getattr(ds, "InstanceNumber", "") or ""),
                     "frame_number": frame_no,
                     "study_date": str(getattr(ds, "StudyDate", "") or ""),
@@ -214,7 +244,7 @@ def export_images(path: Path, output: Path | None = None, image_format: str = "j
         except Exception as exc:
             skipped.append((f, f"pixel export failed: {exc}"))
 
-    fields = ["exported_file", "dicom_file", "modality", "sop_class", "series_instance_uid", "instance_number", "frame_number", "study_date"]
+    fields = ["exported_file", "dicom_file", "modality", "sop_class", "series_description", "series_instance_uid", "instance_number", "frame_number", "study_date"]
     manifest = output / "manifest.csv"
     with manifest.open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=fields); w.writeheader(); w.writerows(rows)

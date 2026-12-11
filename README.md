@@ -152,11 +152,16 @@ Default output:
 ```text
 ENDOSCOPIA_-_Estudo_export/
 ├── images/
-│   ├── 0001.jpg
-│   ├── 0002.jpg
+│   ├── 0003_Sag T2 LOMB/
+│   │   ├── 0001.jpg
+│   │   └── ...
+│   ├── 0007_Ax T2 DISCO/
+│   │   └── ...
 │   └── ...
 └── manifest.csv
 ```
+
+Each series gets its own folder, named `<SeriesNumber>_<SeriesDescription>` from the DICOM header (series number zero-padded to 4 digits so folders sort in acquisition order), and numbering restarts at `0001` inside each folder following `InstanceNumber`.
 
 PNG and a custom destination are supported:
 
@@ -164,6 +169,6 @@ PNG and a custom destination are supported:
 pacs-download export ~/Downloads/ENDOSCOPIA_-_Estudo --format png -o ~/Downloads/endoscopia-export
 ```
 
-`manifest.csv` maps each derivative back to its source DICOM and records modality, SOP Class, Series Instance UID, instance/frame number, and study date. Multi-frame DICOM objects are exported frame by frame. Objects without Pixel Data or whose transfer syntax cannot be decoded are reported as skipped rather than modified.
+`manifest.csv` maps each derivative back to its source DICOM and records modality, SOP Class, series description, Series Instance UID, instance/frame number, and study date. Multi-frame DICOM objects are exported frame by frame. Objects without Pixel Data or whose transfer syntax cannot be decoded are reported as skipped rather than modified.
 
 JPEG/PNG exports are convenience derivatives for viewing and sharing; they do **not** replace the original DICOM objects for clinical/diagnostic use because DICOM metadata and potentially diagnostic pixel characteristics are not preserved in the ordinary image file.
